@@ -1,0 +1,82 @@
+plugins {
+    id 'java'
+    id 'com.github.johnrengelman.shadow' version '8.1.1'
+    id 'edu.sc.seis.launch4j' version '3.0.5'
+}
+
+group = 'com.stephen.code'
+version = '1.0-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'com.google.code.gson:gson:2.10.1'
+    implementation 'io.github.cdimascio:dotenv-java:3.0.0'
+    testImplementation platform('org.junit:junit-bom:6.0.0')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+def shadowJarTaskProvider = tasks.named('shadowJar', com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar)
+
+tasks.named('jar') {
+    enabled = false
+}
+
+tasks.named('shadowJar', com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+    archiveClassifier.set('')
+    manifest {
+        attributes('Main-Class': 'com.stephen.code.Main')
+    }
+}
+
+launch4j {
+    headerType = 'console'
+    outfile = 'GitHubTool.exe'
+    mainClassName = 'com.stephen.code.Main'
+    jarTask = shadowJarTaskProvider.get()
+}
+
+tasks.named('createExe') {
+    dependsOn shadowJarTaskProvider
+}
+
+tasks.register('launch4j') {
+    dependsOn tasks.named('createExe')
+}
+
+tasks.register('createBatFile') {
+    dependsOn shadowJarTaskProvider
+
+    doLast {
+        def shadowJarTask = shadowJarTaskProvider.get()
+        def libsDir = shadowJarTask.destinationDirectory.get().asFile
+        def fatJarName = shadowJarTask.archiveFileName.get()
+        def batFile = new File(libsDir, 'run.bat')
+        batFile.text = "@echo off${System.lineSeparator()}java -jar ${fatJarName}${System.lineSeparator()}"
+    }
+}
+
+tasks.named('shadowJar') {
+    finalizedBy tasks.named('createBatFile')
+}
+
+tasks.named('build') {
+    dependsOn tasks.named('shadowJar')
+}
+
+test {
+    useJUnitPlatform()
+}
